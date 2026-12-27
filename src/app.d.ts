@@ -3,7 +3,9 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			teacher: import('$lib/server/auth').Teacher | null;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

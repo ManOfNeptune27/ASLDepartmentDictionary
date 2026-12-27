@@ -1,10 +1,9 @@
 import { json } from '@sveltejs/kit';
 import type { RequestEvent } from '@sveltejs/kit';
-import { isTeacherAuthenticated } from '$lib/server/auth';
 import { createGifUploadUrl } from '$lib/r2';
 
-export const POST = async ({ request, cookies }: RequestEvent) => {
-  if (!isTeacherAuthenticated(cookies)) {
+export const POST = async ({ request, locals }: RequestEvent) => {
+  if (!locals.teacher) {
     return json({ error: 'Unauthorized' }, { status: 401 });
   }
 

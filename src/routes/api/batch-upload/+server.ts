@@ -2,14 +2,13 @@ import { json } from '@sveltejs/kit';
 import type { RequestEvent } from '@sveltejs/kit';
 import { db, initDb } from '$lib/db';
 import { deleteGif, uploadGifBuffer } from '$lib/r2';
-import { isTeacherAuthenticated } from '$lib/server/auth';
 
 function getBasename(filename: string) {
   return filename.split(/[\\/]/).pop() ?? filename;
 }
 
-export const POST = async ({ request, cookies }: RequestEvent) => {
-  if (!isTeacherAuthenticated(cookies)) {
+export const POST = async ({ request, locals }: RequestEvent) => {
+  if (!locals.teacher) {
     return json({ error: 'Unauthorized' }, { status: 401 });
   }
 

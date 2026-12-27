@@ -98,4 +98,24 @@ export async function initDb() {
   await db.execute(
     `CREATE INDEX IF NOT EXISTS sign_reports_created_at_idx ON sign_reports(created_at)`,
   );
+
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS teacher_sessions (
+      token_hash TEXT PRIMARY KEY NOT NULL,
+      teacher_id INTEGER NOT NULL,
+      expires_at TEXT NOT NULL
+    )
+  `);
+
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      attempt_key TEXT NOT NULL,
+      attempted_at TEXT NOT NULL
+    )
+  `);
+
+  await db.execute(
+    `CREATE INDEX IF NOT EXISTS login_attempts_key_idx ON login_attempts(attempt_key)`,
+  );
 }
