@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { sourceData, sources, type WordEntry } from '$lib';
 import { db, initDb } from '$lib/db';
 import { deleteGif, uploadGifBuffer } from '$lib/r2';
-import { hashPassword, isLoggedInUserAdmin, isTeacherAuthenticated } from '$lib/server/auth';
+import { deleteTeacher, hashPassword } from '$lib/server/auth';
 import { countOpenReports } from '$lib/server/signReports';
 
 const allowedGifMimeTypes = ['image/gif'];
@@ -64,7 +64,7 @@ function parseBookUnitPairs(formData: FormData) {
   return pairs;
 }
 
-export const load: PageServerLoad = async ({ cookies, url }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
   await initDb();
 
   const signsResult = await db.execute(`
@@ -137,7 +137,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
   const totalStorageBytes = Number(storageSizeResult.rows[0]?.total ?? 0);
   const storageGB = totalStorageBytes / (1024 ** 3);
 
-  const isAdmin = isLoggedInUserAdmin(cookies);
+  const isAdmin = locals.teacher?.isAdmin ?? false;
   const signSearch = url.searchParams.get('q') ?? '';
   const editParam = url.searchParams.get('edit') ?? '';
   const editSignId = /^[1-9]\d*$/.test(editParam) ? Number(editParam) : null;
@@ -157,8 +157,8 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 };
 
 export const actions: Actions = {
-  batchUpload: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies)) {
+  batchUpload: async ({ request, locals }) => {
+    if (!locals.teacher) {
       return fail(401, { success: false, errors: { general: 'You must be logged in.' } } as any);
     }
 
@@ -228,8 +228,8 @@ export const actions: Actions = {
     };
   },
 
-  upload: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies)) {
+  upload: async ({ request, locals }) => {
+    if (!locals.teacher) {
       return fail(401, { success: false, errors: { general: 'You must be logged in.' } } as any);
     }
 
@@ -339,8 +339,8 @@ export const actions: Actions = {
     };
   },
 
-  delete: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies)) {
+  delete: async ({ request, locals }) => {
+    if (!locals.teacher) {
       return fail(401, { success: false, errors: { general: 'You must be logged in.' } } as any);
     }
 
@@ -364,8 +364,8 @@ export const actions: Actions = {
     return { success: true, message: 'Sign deleted successfully.' };
   },
 
-  duplicateSign: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies)) {
+  duplicateSign: async ({ request, locals }) => {
+    if (!locals.teacher) {
       return fail(401, { success: false, errors: { general: 'You must be logged in.' } } as any);
     }
 
@@ -409,8 +409,8 @@ export const actions: Actions = {
     return { success: true, message: `${String(source.word)} duplicated. Edit the new copy below.` };
   },
 
-  uploadSentence: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies)) {
+  uploadSentence: async ({ request, locals }) => {
+    if (!locals.teacher) {
       return fail(401, { success: false, errors: { general: 'You must be logged in.' } } as any);
     }
 
@@ -466,8 +466,8 @@ export const actions: Actions = {
     return { success: true, message: `Sentence saved and linked to ${linkedSignIds.length} signs.` };
   },
 
-  addTeacher: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies) || !isLoggedInUserAdmin(cookies)) {
+  addTeacher: async ({ request, locals }) => {
+    if (!locals.teacher?.isAdmin) {
       return fail(401, { success: false, errors: { teacher: 'Only the admin can manage teacher accounts.' } } as any);
     }
 
@@ -491,8 +491,8 @@ export const actions: Actions = {
     return { success: true, message: 'Teacher account created!' };
   },
 
-  deleteTeacher: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies) || !isLoggedInUserAdmin(cookies)) {
+  deleteTeacher: async ({ request, locals }) => {
+    if (!locals.teacher?.isAdmin) {
       return fail(401, { success: false, errors: { teacher: 'Only the admin can manage teacher accounts.' } } as any);
     }
 
@@ -501,16 +501,13 @@ export const actions: Actions = {
 
     if (!id) return fail(400, { success: false, errors: { teacher: 'Missing teacher ID.' } });
 
-    await db.execute({
-      sql: `DELETE FROM teachers WHERE id = ?`,
-      args: [Number(id)]
-    });
+    await deleteTeacher(Number(id));
 
     return { success: true, message: 'Teacher account removed.' };
   },
 
-  editSign: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies)) {
+  editSign: async ({ request, locals }) => {
+    if (!locals.teacher) {
       return fail(401, { success: false, errors: { general: 'You must be logged in.' } } as any);
     }
 
@@ -533,8 +530,8 @@ export const actions: Actions = {
     }
     await initDb();
     await db.execute({
-      sql: `UPDATE signs SET word = ?, gloss = ?, handshape = ?, location = ?, movement = ?, palm_orientation = ?, non_manual_signals = ? WHERE id = ?`,
-      args: [word, gloss, handshape, location, movement, palmOrientation, nonManualSignals, signId]
+      sql: `UPDATE signs SET word = ?, gloss = ?, handshape = ?, location = ?, movement = ?, palm_orientation = ?, non_manual_signals = ?, submitted_at = ? WHERE id = ?`,
+      args: [word, gloss, handshape, location, movement, palmOrientation, nonManualSignals, new Date().toISOString(), signId]
     });
 
     // Update book/unit pairs

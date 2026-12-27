@@ -2,10 +2,9 @@ import { json } from '@sveltejs/kit';
 import type { RequestEvent } from '@sveltejs/kit';
 import { db, initDb } from '$lib/db';
 import { deleteGif } from '$lib/r2';
-import { isTeacherAuthenticated } from '$lib/server/auth';
 
-export const POST = async ({ request, cookies }: RequestEvent) => {
-  if (!isTeacherAuthenticated(cookies)) {
+export const POST = async ({ request, locals }: RequestEvent) => {
+  if (!locals.teacher) {
     return json({ error: 'Unauthorized' }, { status: 401 });
   }
 

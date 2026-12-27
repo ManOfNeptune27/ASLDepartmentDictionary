@@ -2,7 +2,7 @@ import type { Cookies } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { db } from '$lib/db';
 import { env } from '$env/dynamic/private';
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 const scryptOptions = { N: 16_384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 };
 
@@ -18,17 +18,16 @@ function deriveKey(password: string, salt: Buffer, keyLength: number) {
   });
 }
 
-export const AUTH_COOKIE_NAME = 'teacher_session';
-export const AUTH_USER_COOKIE = 'teacher_user';
+export type Teacher = { id: number; username: string; isAdmin: boolean };
 
-function authCookieOptions() {
-  return {
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: !dev,
-    maxAge: 60 * 60 * 8
-  };
+export const SESSION_COOKIE_NAME = 'teacher_session';
+const LEGACY_USER_COOKIE = 'teacher_user';
+const SESSION_SECONDS = 60 * 60 * 8;
+const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+// Only the hash is stored, so a copy of the database cannot be used to sign in.
+function hashToken(token: string) {
+  return createHash('sha256').update(token).digest('hex');
 }
 
 export async function verifyTeacherCredentials(username: string, password: string) {
@@ -37,7 +36,7 @@ export async function verifyTeacherCredentials(username: string, password: strin
     args: [username]
   });
   const row = result.rows[0];
-  if (!row) return false;
+  if (!row) return null;
 
   const storedPassword = String(row.password);
   let valid = false;
@@ -58,7 +57,7 @@ export async function verifyTeacherCredentials(username: string, password: strin
     });
   }
 
-  return valid;
+  return valid ? Number(row.id) : null;
 }
 
 export async function hashPassword(password: string) {
@@ -67,48 +66,70 @@ export async function hashPassword(password: string) {
   return `scrypt$${salt.toString('base64')}$${hash.toString('base64')}`;
 }
 
-export function isTeacherAuthenticated(cookies: Cookies) {
-  return cookies.get(AUTH_COOKIE_NAME) === 'authenticated';
-}
+export async function getSessionTeacher(token: string | undefined): Promise<Teacher | null> {
+  if (!token || !SESSION_TOKEN_PATTERN.test(token)) return null;
 
-export function getLoggedInUser(cookies: Cookies) {
-  return cookies.get(AUTH_USER_COOKIE) ?? null;
-}
-
-export function isLoggedInUserAdmin(cookies: Cookies) {
-  const username = getLoggedInUser(cookies);
-  return username === env.ADMIN_USER;
-}
-
-export function setTeacherAuthCookie(cookies: Cookies, username: string) {
-  cookies.set(AUTH_COOKIE_NAME, 'authenticated', authCookieOptions());
-  cookies.set(AUTH_USER_COOKIE, username, authCookieOptions());
-}
-
-export function clearTeacherAuthCookie(cookies: Cookies) {
-  cookies.delete(AUTH_COOKIE_NAME, { path: '/' });
-  cookies.delete(AUTH_USER_COOKIE, { path: '/' });
-}
-
-export async function addTeacher(username: string, password: string) {
-  await db.execute({
-    sql: `INSERT INTO teachers (username, password, created_at) VALUES (?, ?, ?)`,
-    args: [username, await hashPassword(password), new Date().toISOString()]
+  const result = await db.execute({
+    sql: `SELECT t.id, t.username
+          FROM teacher_sessions s
+          JOIN teachers t ON t.id = s.teacher_id
+          WHERE s.token_hash = ? AND s.expires_at > ?`,
+    args: [hashToken(token), new Date().toISOString()]
   });
+  const row = result.rows[0];
+  if (!row) return null;
+
+  const username = String(row.username);
+  return { id: Number(row.id), username, isAdmin: Boolean(env.ADMIN_USER) && username === env.ADMIN_USER };
 }
 
-export async function deleteTeacher(username: string) {
-  await db.execute({
-    sql: `DELETE FROM teachers WHERE username = ?`,
-    args: [username]
+export async function startTeacherSession(cookies: Cookies, teacherId: number) {
+  const token = randomBytes(32).toString('base64url');
+  const now = Date.now();
+
+  await db.batch(
+    [
+      {
+        sql: `DELETE FROM teacher_sessions WHERE expires_at <= ?`,
+        args: [new Date(now).toISOString()]
+      },
+      {
+        sql: `INSERT INTO teacher_sessions (token_hash, teacher_id, expires_at) VALUES (?, ?, ?)`,
+        args: [hashToken(token), teacherId, new Date(now + SESSION_SECONDS * 1000).toISOString()]
+      }
+    ],
+    'write'
+  );
+
+  cookies.set(SESSION_COOKIE_NAME, token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: !dev,
+    maxAge: SESSION_SECONDS
   });
+  cookies.delete(LEGACY_USER_COOKIE, { path: '/' });
 }
 
-export async function listTeachers() {
-  const result = await db.execute(`SELECT id, username, created_at FROM teachers ORDER BY created_at ASC`);
-  return result.rows.map((row) => ({
-    id: Number(row.id),
-    username: String(row.username),
-    createdAt: String(row.created_at)
-  }));
+export async function endTeacherSession(cookies: Cookies) {
+  const token = cookies.get(SESSION_COOKIE_NAME);
+  cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
+  cookies.delete(LEGACY_USER_COOKIE, { path: '/' });
+
+  if (token && SESSION_TOKEN_PATTERN.test(token)) {
+    await db.execute({
+      sql: `DELETE FROM teacher_sessions WHERE token_hash = ?`,
+      args: [hashToken(token)]
+    });
+  }
+}
+
+export async function deleteTeacher(teacherId: number) {
+  await db.batch(
+    [
+      { sql: `DELETE FROM teacher_sessions WHERE teacher_id = ?`, args: [teacherId] },
+      { sql: `DELETE FROM teachers WHERE id = ?`, args: [teacherId] }
+    ],
+    'write'
+  );
 }

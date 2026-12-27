@@ -58,12 +58,9 @@ This project now includes a starter admin form for teachers at `/admin`.
 - Login route: `/login`
 - Admin route protection: `/admin` redirects to `/login` when not authenticated
 - Logout route: `/logout`
-- Default local credentials (if env vars are not set):
-	- Username: `teacher`
-	- Password: `asl-teacher`
-- Override credentials via environment variables:
-	- `TEACHER_LOGIN_USER`
-	- `TEACHER_LOGIN_PASSWORD`
+- Teacher accounts are stored in the `teachers` table. There is no default login.
+- Set `ADMIN_USER` to the username that may add and remove teacher accounts.
+- Sessions are stored in `teacher_sessions` and last 8 hours. Five failed sign-ins for one username from one address are blocked for 15 minutes.
 
 - Route UI: `src/routes/admin/+page.svelte`
 - Server action + validation: `src/routes/admin/+page.server.ts`

@@ -102,3 +102,21 @@ export const teachers = sqliteTable(
     usernameIndex: uniqueIndex('teachers_username_idx').on(table.username),
   }),
 );
+
+export const teacherSessions = sqliteTable('teacher_sessions', {
+  tokenHash: text('token_hash').primaryKey().notNull(),
+  teacherId: integer('teacher_id').notNull(),
+  expiresAt: text('expires_at').notNull(),
+});
+
+export const loginAttempts = sqliteTable(
+  'login_attempts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    attemptKey: text('attempt_key').notNull(),
+    attemptedAt: text('attempted_at').notNull(),
+  },
+  (table) => ({
+    keyIndex: index('login_attempts_key_idx').on(table.attemptKey),
+  }),
+);
