@@ -1,7 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { initDb } from '$lib/db';
-import { getLoggedInUser, isTeacherAuthenticated } from '$lib/server/auth';
 import {
   isReportStatus,
   listSignReports,
@@ -24,8 +23,8 @@ export const load: PageServerLoad = async ({ url }) => {
 };
 
 export const actions: Actions = {
-  updateStatus: async ({ request, cookies }) => {
-    if (!isTeacherAuthenticated(cookies)) {
+  updateStatus: async ({ request, locals }) => {
+    if (!locals.teacher) {
       return fail(401, { reportUpdateError: 'You must be logged in.' });
     }
 
@@ -40,7 +39,7 @@ export const actions: Actions = {
     }
 
     await initDb();
-    const reviewer = getLoggedInUser(cookies) ?? 'teacher';
+    const reviewer = locals.teacher.username;
     const updated = await updateSignReportStatus(reportId, status, reviewer);
     if (!updated) {
       return fail(404, { reportUpdateError: 'That report could not be found.' });

@@ -8,7 +8,7 @@
 
 <main class="policy">
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: November 16, 2026</p>
+	<p class="updated">Last updated: December 27, 2026</p>
 
 	<p>
 		This policy explains what information the ASL Department Dictionary
@@ -41,7 +41,13 @@
 	<h2>Cookies</h2>
 	<p>
 		The site uses a session cookie to keep signed-in teachers logged in. It is required
-		for sign-in to work and is not used for tracking.
+		for sign-in to work and is not used for tracking. The session ends after 8 hours or when
+		the teacher logs out.
+	</p>
+	<p>
+		To block password guessing, each sign-in attempt stores the time and a scrambled code made
+		from the username and IP address. We use these only to limit failed sign-ins. They count for
+		15 minutes and are deleted the next time someone tries to sign in after that.
 	</p>
 
 	<h2>Hosting and server logs</h2>

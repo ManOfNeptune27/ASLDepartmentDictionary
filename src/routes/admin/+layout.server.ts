@@ -1,9 +1,8 @@
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
-import { isTeacherAuthenticated } from '$lib/server/auth';
 
-export const load: LayoutServerLoad = ({ cookies, url }) => {
-  if (!isTeacherAuthenticated(cookies)) {
+export const load: LayoutServerLoad = ({ locals, url }) => {
+  if (!locals.teacher) {
     const next = `${url.pathname}${url.search}`;
     redirect(303, `/login?next=${encodeURIComponent(next)}`);
   }

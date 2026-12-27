@@ -1,8 +1,8 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { clearTeacherAuthCookie } from '$lib/server/auth';
+import { endTeacherSession } from '$lib/server/auth';
 
-export const GET: RequestHandler = ({ cookies }) => {
-  clearTeacherAuthCookie(cookies);
+export const GET: RequestHandler = async ({ cookies }) => {
+  await endTeacherSession(cookies);
   redirect(303, '/login');
 };
