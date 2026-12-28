@@ -1,7 +1,7 @@
 <script lang="ts">
-  let { status = 500 } = $props<{ status?: number }>();
+  import { page } from '$app/state';
 
-  const isNotFound = $derived(status === 404);
+  const isNotFound = $derived(page.status === 404);
 </script>
 
 <svelte:head>
